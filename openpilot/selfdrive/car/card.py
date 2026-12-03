@@ -188,7 +188,7 @@ class Car:
       self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed)
 
     # the car port may read a speed limit from the car (not part of CarState, fork only)
-    self.v_cruise_helper.update_speed_limit(CS, self.sm['carControl'].enabled, getattr(self.CI.CS, 'speed_limit', 0.),
+    self.v_cruise_helper.update_speed_limit(self.sm['carControl'].enabled, getattr(self.CI.CS, 'speed_limit', 0.),
                                             getattr(self.CI.CS, 'speed_limit_target', 0.))
 
     # TODO: mirror the carState.cruiseState struct?
