@@ -48,6 +48,8 @@ from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, che
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 
 LAT_SMOOTH_SECONDS = 0.0
+MAX_MOUNT_OFFSET = 0.35  # m
+HEIGHT_INIT = 1.22  # m, the height calibrationd starts from
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
 BIG_MODEL_TIMEOUT = 60
@@ -332,6 +334,10 @@ def main(demo=False):
   last_vipc_frame_id = 0
   run_count = 0
 
+  # m the device is mounted to the right of the car's centerline (negative: left), see get_warp_matrix
+  mount_offset = float(np.clip(params.get("DeviceMountOffset") or 0.0, -MAX_MOUNT_OFFSET, MAX_MOUNT_OFFSET))
+  cloudlog.warning(f"device mount offset: {mount_offset:.2f} m")
+
   model_transform_main = np.zeros((3, 3), dtype=np.float32)
   model_transform_extra = np.zeros((3, 3), dtype=np.float32)
   extrinsics_calibration_seen = False
@@ -395,10 +401,11 @@ def main(demo=False):
       device_from_calib_euler = np.array(sm["extrinsicsCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
       main_intrinsics = dc.wide_road.intrinsics if main_wide_camera else dc.narrow_road.intrinsics
-      model_transform_main = get_warp_matrix(device_from_calib_euler, main_intrinsics, False).astype(np.float32)
+      height = sm["extrinsicsCalibration"].height[0] if len(sm["extrinsicsCalibration"].height) else HEIGHT_INIT
+      model_transform_main = get_warp_matrix(device_from_calib_euler, main_intrinsics, False, mount_offset, height).astype(np.float32)
       has_wide_camera = use_extra_client or main_wide_camera
       extra_intrinsics = dc.wide_road.intrinsics if has_wide_camera else dc.narrow_road.intrinsics
-      model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True).astype(np.float32)
+      model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True, mount_offset, height).astype(np.float32)
       extrinsics_calibration_seen = True
 
     traffic_convention = np.zeros(2)

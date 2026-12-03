@@ -62,8 +62,18 @@ calib_from_medmodel = np.linalg.inv(medmodel_frame_from_calib_frame[:, :3])
 calib_from_sbigmodel = np.linalg.inv(sbigmodel_frame_from_calib_frame[:, :3])
 
 # This function is verified to give similar results to xx.uncommon.utils.transform_img
-def get_warp_matrix(device_from_calib_euler: np.ndarray, intrinsics: np.ndarray, bigmodel_frame: bool = False) -> np.ndarray:
+def get_warp_matrix(device_from_calib_euler: np.ndarray, intrinsics: np.ndarray, bigmodel_frame: bool = False,
+                    mount_offset: float = 0.0, height: float = 1.22) -> np.ndarray:
   calib_from_model = calib_from_sbigmodel if bigmodel_frame else calib_from_medmodel
+  if mount_offset != 0.0:
+    # The model drives the camera, not the car, to its place in the lane. For a device mounted `mount_offset` m to the
+    # right of the car's centerline, show the model the road as seen from the centerline: a ground point seen from
+    # there at (x, y, height) is at (x, y - mount_offset, height) for the device. In homogeneous coordinates that is a
+    # shear of the calibrated frame, exact for the road plane and leaving the horizon in place. Anything above the
+    # road is skewed by mount_offset / height, so this is for small offsets only.
+    calib_from_virtual = np.eye(3)
+    calib_from_virtual[1, 2] = -mount_offset / height
+    calib_from_model = calib_from_virtual @ calib_from_model
   device_from_calib = rot_from_euler(device_from_calib_euler)
   camera_from_calib = intrinsics @ view_frame_from_device_frame @ device_from_calib
   warp_matrix: np.ndarray = camera_from_calib @ calib_from_model
