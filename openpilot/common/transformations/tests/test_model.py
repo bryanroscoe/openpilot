@@ -1,7 +1,8 @@
 import numpy as np
 
 from openpilot.common.transformations.camera import DEVICE_CAMERAS, view_frame_from_device_frame
-from openpilot.common.transformations.model import get_warp_matrix, medmodel_frame_from_calib_frame, sbigmodel_frame_from_calib_frame
+from openpilot.common.transformations.model import get_warp_matrix, medmodel_frame_from_calib_frame, sbigmodel_frame_from_calib_frame, \
+                                                   MAX_MOUNT_OFFSET, MOUNT_HEIGHT_DEFAULT
 from openpilot.common.transformations.orientation import rot_from_euler
 
 
@@ -37,3 +38,25 @@ class TestMountOffset:
       a = get_warp_matrix(euler, intrinsics) @ model_px
       b = get_warp_matrix(euler, intrinsics, False, 0.25, 1.33) @ model_px
       np.testing.assert_allclose(a[:2] / a[2], b[:2] / b[2], atol=1e-6)
+
+  def test_bad_values_cannot_reach_the_model(self):
+    intrinsics = DEVICE_CAMERAS[("mici", "os04c10")].narrow_road.intrinsics
+    euler = np.array([0.0, 0.06, -0.056])
+    plain = get_warp_matrix(euler, intrinsics)
+
+    # not a number: no offset at all
+    for offset in (float('nan'), float('inf'), -float('inf')):
+      np.testing.assert_array_equal(get_warp_matrix(euler, intrinsics, False, offset, 1.33), plain)
+
+    # too large: limited
+    for sign in (1, -1):
+      np.testing.assert_array_equal(get_warp_matrix(euler, intrinsics, False, sign * 5.0, 1.33),
+                                    get_warp_matrix(euler, intrinsics, False, sign * MAX_MOUNT_OFFSET, 1.33))
+
+    # a height calibration could never give: the starting height is used
+    expected = get_warp_matrix(euler, intrinsics, False, 0.15, MOUNT_HEIGHT_DEFAULT)
+    for height in (0.0, -1.0, 0.5, 4.0, float('nan'), float('inf')):
+      got = get_warp_matrix(euler, intrinsics, False, 0.15, height)
+      assert np.isfinite(got).all()
+      np.testing.assert_array_equal(got, expected)
+    assert not np.array_equal(expected, plain)
