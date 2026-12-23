@@ -79,6 +79,23 @@ class TestSpeedLimit:
     self.run(0.02)
     assert self.set_mph == pytest.approx(45, abs=0.05)
 
+  def test_short_wrong_low_limit_is_ignored(self):
+    # a wrong low limit, shown as long as the wrong high one below was: applied, it could not be undone on its own,
+    # since the way back up is a bigger raise than the set speed ever takes
+    self.limit = 75
+    self.engage(80)
+    self.limit = 25
+    self.run(2.8)
+    assert round(self.set_mph) == 80
+    self.limit = 75
+    self.run(10)
+    assert round(self.set_mph) == 80
+
+    # a real one is still followed
+    self.limit = 25
+    self.run(SPEED_LIMIT_HOLD_UP)
+    assert self.set_mph == pytest.approx(30, abs=0.05)
+
   def test_short_wrong_limit_is_ignored(self):
     # route 00000013 at 760 s: 55, then a wrong higher limit for 2.8 s, nothing for 25 s, then 60
     self.limit = 55

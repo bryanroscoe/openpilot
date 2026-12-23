@@ -20,6 +20,9 @@ IMPERIAL_INCREMENT = round(CV.MPH_TO_KPH, 1)  # round here to avoid rounding err
 # a 75 mph limit shown for 2.8 s on a 55 mph road (a motorway crossing overhead) was seen on the 2025 Kia Carnival.
 SPEED_LIMIT_HOLD_UP = 4.0    # s
 SPEED_LIMIT_HOLD_DOWN = 1.0  # s
+# A drop bigger than this is held as long as a raise: once it is applied, going back up is a raise too big to follow,
+# so one misread sign would leave the car slow until the driver notices.
+SPEED_LIMIT_BIG_DROP = 35.   # km/h, a 20 mph step still follows quickly
 # The limit comes from one source with nothing to check it against, so the set speed is never raised by more than
 # this on its own (a 15 mph step passes). A bigger raise, like joining a motorway, is left to the driver.
 SPEED_LIMIT_MAX_RAISE = 25.  # km/h
@@ -163,9 +166,10 @@ class VCruiseHelper:
       return
 
     target_kph = float(np.clip(round(speed_limit_target * CV.MS_TO_KPH, 1), V_CRUISE_MIN, V_CRUISE_MAX))
-    hold = SPEED_LIMIT_HOLD_UP if target_kph > self.v_cruise_kph else SPEED_LIMIT_HOLD_DOWN
+    change_kph = target_kph - self.v_cruise_kph
+    hold = SPEED_LIMIT_HOLD_UP if change_kph > 0. or change_kph < -SPEED_LIMIT_BIG_DROP else SPEED_LIMIT_HOLD_DOWN
     if self.speed_limit_frames * DT_CTRL >= hold:
-      if target_kph - self.v_cruise_kph <= SPEED_LIMIT_MAX_RAISE:
+      if change_kph <= SPEED_LIMIT_MAX_RAISE:
         self.v_cruise_kph = target_kph
         self.v_cruise_cluster_kph = target_kph
       self.speed_limit_applied = self.speed_limit
